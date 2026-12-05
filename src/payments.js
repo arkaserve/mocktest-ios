@@ -15,7 +15,8 @@ import { createCheckout, confirmCheckout } from './api.js'
 
 export const PAYMENT_PROVIDER = 'cashfree'          // primary provider (Stripe is the automatic fallback)
 const IS_NATIVE = import.meta.env.VITE_IS_NATIVE === 'true'
-const PAY_API = (import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')
+// Cashfree runs on its own server (arkaserve/cashfree-payments); falls back to the main Node server address.
+const PAY_API = (import.meta.env.VITE_PAYMENTS_API_URL || import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')
 const CASHFREE_SDK = 'https://sdk.cashfree.com/js/v3/cashfree.js'
 
 class NoFallback extends Error {}            // the student must fix something — don't switch to Stripe
