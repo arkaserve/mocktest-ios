@@ -5,7 +5,7 @@ import { supabase }        from './supabase.js'
 import { useSEO }          from './useSEO.js'
 
 import { handleCheckoutReturn } from './payments.js'
-import { checkHealth, syncSubscriptions } from './api.js'
+import { checkHealth } from './api.js'
 import { initNotifications, rescheduleIdleNudge } from './notifications.js'
 import { toast }            from './toast.js'
 import Navbar              from './components/Navbar.jsx'
@@ -479,8 +479,6 @@ export default function App() {
     let cancelled = false
     ;(async () => {
       try {
-        // Self-heal: verify any paid-but-pending sessions against Stripe first.
-        try { await syncSubscriptions(user.id) } catch {}
         if (SERVER_MODE) {
           // Plan is stamped by the server from the subscriptions table (the browser can't set it).
           const fresh = await syncPlanOnServer()
@@ -541,7 +539,7 @@ export default function App() {
     return () => { cancelled = true }
   }, [user?.id])
 
-  // After returning from Cashfree (?sub=cf) or the Stripe fallback (?sub=success), verify on the server and activate the plan.
+  // After returning from Cashfree (?sub=cf&order_id=…), the payment server verifies the order and activates the plan.
   useEffect(() => {
     if (!user) return
     if (!window.location.search.includes('sub=')) return
