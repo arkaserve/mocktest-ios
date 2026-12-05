@@ -1,0 +1,10 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.arkaserve.prep",
+    "sha256_cert_fingerprints": [
+      "5A:F4:56:6F:B4:3E:8D:B6:C1:7C:A3:DF:34:59:50:86:C9:00:4E:19:2D:A4:D3:AC:82:2B:B4:DA:03:F9:1B:1E"
+    ]
+  }
+}]
