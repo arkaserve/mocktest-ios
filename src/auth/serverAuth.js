@@ -90,7 +90,14 @@ export function takeAuthError() { try { const m = sessionStorage.getItem('mt-aut
 
 /* ── supabase.auth-compatible API ─────────────────────────────────────── */
 export const serverAuth = {
-  async getSession() { await ready(); return { data: { session: sessionObj() }, error: null } },
+  async getSession() {
+    await ready()
+    // Never hand out an expired or about-to-expire token: a full mock test lasts as long as the token (60 min),
+    // so the submit at the end must not depend on the background refresh timer having fired in time.
+    const exp = Number(state?.session?.expires_at || 0) * 1000
+    if (state && exp && exp - Date.now() < 60_000) { try { await refresh() } catch {} }
+    return { data: { session: sessionObj() }, error: null }
+  },
 
   onAuthStateChange(cb) {
     listeners.add(cb)
