@@ -117,7 +117,7 @@ export const serverAuth = {
    *  App: the browser tab goes to the server with return=app; afterwards the server opens the app via
    *  com.arkaserve.prep://login-callback?mt_auth=… and AuthScreen redeems it (exchangeCodeForSession below). */
   async signInWithOAuth({ provider, options = {} }) {
-    const back = import.meta.env.VITE_IS_NATIVE === 'true' ? 'app' : (options.redirectTo || window.location.origin)
+    const back = true /* app build */ ? 'app' : (options.redirectTo || window.location.origin)
     const url = `${AUTH_API}/api/auth/oauth/${encodeURIComponent(provider)}/start?return=${encodeURIComponent(back)}`
     if (!options.skipBrowserRedirect) window.location.assign(url)
     return { data: { provider, url }, error: null }

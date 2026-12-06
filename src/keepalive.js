@@ -1,10 +1,9 @@
 /**
  * keepalive.js
- * Pings the Render backend every 10 minutes to prevent cold starts.
- * Render free tier sleeps after 15 mins of inactivity.
- * This keeps it warm — students never wait 60 seconds.
+ * Pings the question/test API every 10 minutes (through the Node server) so it stays warm.
  */
-const BACKEND = import.meta.env.VITE_API_URL || ''
+import { PYTHON_VIA_NODE } from './api.js'
+const BACKEND = import.meta.env.VITE_ACCESS_API_URL ? PYTHON_VIA_NODE : ''
 
 export function startKeepAlive() {
   if (!BACKEND) return  // local dev — not needed

@@ -2,7 +2,6 @@
 import { Browser } from '@capacitor/browser'
 import { supabase } from '../supabase.js'
 import { previousPapers } from '../data/userData.js'
-import Footer from '../components/Footer.jsx'
 
 /* ──────────────────────────────────────────────────────────────
    Public "Previous Year Papers" — left dropdown rail + right list.
@@ -545,7 +544,7 @@ export default function PreviousPapersPage({ onNav, user, onLogout, isNative }) 
         </div>
       </div>
     </div>
-    <Footer onNav={onNav} />
+    {/* (website footer removed — the app has its own navigation) */}
     <style>{`.pp-cta-illus{display:flex}@media(max-width:640px){.pp-cta-illus{display:none!important}}`}</style>
     </>
   )

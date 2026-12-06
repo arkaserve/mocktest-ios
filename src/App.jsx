@@ -2,103 +2,35 @@
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp }  from '@capacitor/app'
 import { supabase }        from './supabase.js'
-import { useSEO }          from './useSEO.js'
 
-import { handleCheckoutReturn } from './payments.js'
 import { checkHealth } from './api.js'
 import { initNotifications, rescheduleIdleNudge } from './notifications.js'
 import { toast }            from './toast.js'
-import Navbar              from './components/Navbar.jsx'
-import Footer              from './components/Footer.jsx'
 import ToastHost           from './components/ToastHost.jsx'
-import CookieConsent       from './components/CookieConsent.jsx'
-import InstallPrompt       from './components/InstallPrompt.jsx'
 import { fetchMyAccess }   from './access/accessApi.js'   // module access (super admin / domain admin)
-import { SERVER_MODE } from './supabase.js'   // web + VITE_AUTH_MODE=server → auth/data through the Node server
-import { insertResult, topicStats, roleFromTable, syncPlanOnServer } from './data/userData.js'
-import { shouldShowWelcome } from './components/welcomeGuideRules.js'
+import { SERVER_MODE } from './supabase.js'   // always on in the app: auth/data through the Node server
+import { insertResult, roleFromTable, syncPlanOnServer } from './data/userData.js'
 const SetPasswordScreen = lazy(() => import('./components/admin/SetPasswordScreen.jsx'))   // admin on a temporary password
 
-// Landing page loads eagerly (first paint); everything else is code-split and
-// loaded on demand so the initial bundle stays tiny and the site loads fast.
-import LandingPage         from './pages/LandingPage.jsx'
-const AboutPage          = lazy(() => import('./pages/AboutPage.jsx'))
-const CoursesPage        = lazy(() => import('./pages/CoursesPage.jsx'))
-const ContactPage        = lazy(() => import('./pages/ContactPage.jsx'))
+// MockTest iOS app — app screens only (the website lives in arkaserve/mocktest-user).
 const PrivacyPage        = lazy(() => import('./pages/PrivacyPage.jsx'))
 const TermsPage          = lazy(() => import('./pages/TermsPage.jsx'))
-const RefundPage         = lazy(() => import('./pages/RefundPage.jsx'))
-const DisclaimerPage     = lazy(() => import('./pages/DisclaimerPage.jsx'))
-const CookiesPage        = lazy(() => import('./pages/CookiesPage.jsx'))
-const CutoffsPage        = lazy(() => import('./pages/CutoffsPage.jsx'))
 const PreviousPapersPage = lazy(() => import('./pages/PreviousPapersPage.jsx'))
-const ExamsPage          = lazy(() => import('./pages/ExamsPage.jsx'))
-const BlogPage           = lazy(() => import('./pages/BlogPage.jsx'))
 const AuthScreen         = lazy(() => import('./pages/AuthScreen.jsx'))
-const ResetPasswordPage  = lazy(() => import('./pages/ResetPasswordPage.jsx'))
-const AdminPage          = lazy(() => import('./pages/AdminMoved.jsx'))   // admin tools moved to the Author / Super admin apps
-const NotFoundPage       = lazy(() => import('./pages/NotFoundPage.jsx'))
 const Dashboard          = lazy(() => import('./pages/Dashboard.jsx'))
-const PracticePage       = lazy(() => import('./pages/PracticePage.jsx'))
-const PredictionExplainer= lazy(() => import('./pages/PredictionExplainer.jsx'))
 const HomeScreen         = lazy(() => import('./pages/HomeScreen.jsx'))
 const ExamScreen         = lazy(() => import('./pages/ExamScreen.jsx'))
 const ResultScreen       = lazy(() => import('./pages/ResultScreen.jsx'))
 const OnboardingWizard   = lazy(() => import('./pages/OnboardingWizard.jsx'))
-const WelcomeGuide       = lazy(() => import('./components/WelcomeGuide.jsx'))   // first-time guide for new web users
-const PaymentComingSoon  = lazy(() => import('./pages/PaymentComingSoon.jsx'))
-const TopicPractice      = lazy(() => import('./pages/TopicPractice.jsx'))
-const USExamsPage             = lazy(() => import('./pages/USExamsPage.jsx'))
-const USPredictionExplainer   = lazy(() => import('./pages/USPredictionExplainer.jsx'))
-const USResultScreen          = lazy(() => import('./pages/USResultScreen.jsx'))
-const CurrentAffairsPage      = lazy(() => import('./pages/CurrentAffairsPage.jsx'))
-const SyllabusPage            = lazy(() => import('./pages/SyllabusPage.jsx'))
-const ExamDatesPage           = lazy(() => import('./pages/ExamDatesPage.jsx'))
 const CategorySelectionPage   = lazy(() => import('./pages/CategorySelectionPage.jsx'))
 
-// Build-time flag set when building for APK (VITE_IS_NATIVE=true npm run build)
-const isNative = import.meta.env.VITE_IS_NATIVE === 'true'
+// This project is the app only — app mode is always on.
+const isNative = true
 
-// Sections rendered by the LandingPage (single-page tabs)
-const LANDING_TABS  = ['home','about','success','career']
-const PUBLIC_PAGES  = [
-  ...LANDING_TABS,
-  'courses','contact','privacy','terms','refund','disclaimer','cookies',
-  'auth','cutoffs','papers',
-  'exams','exams-banking','exams-insurance','exams-ssc','exams-railway','exams-engineering','exams-medical',
-  'blog','us-exams','us-score-prediction','current-affairs','syllabus','exam-dates',
-]
-
-// Real URL path ↔ page name mapping (enables indexable URLs for each page)
-const PAGE_PATH = {
-  home:'/', about:'/about', success:'/success', career:'/career', blog:'/blog',
-  courses:'/courses', contact:'/contact', privacy:'/privacy', terms:'/terms',
-  refund:'/refund', disclaimer:'/disclaimer', cookies:'/cookies',
-  cutoffs:'/cutoffs', papers:'/papers', exams:'/exams',
-  'exams-banking':'/exams/banking', 'exams-insurance':'/exams/insurance',
-  'exams-ssc':'/exams/ssc', 'exams-railway':'/exams/railway',
-  'exams-engineering':'/exams/engineering', 'exams-medical':'/exams/medical',
-  auth:'/auth', 'reset-password':'/reset-password',
-  dashboard:'/dashboard', practice:'/practice', 'topic-practice':'/topic-practice', examhome:'/examhome',
-  exam:'/exam', result:'/result', payment:'/payment',
-  admin:'/admin', 'how-prediction-works':'/how-prediction-works',
-  'us-exams':'/us-exams', 'us-score-prediction':'/us-score-prediction',
-  'current-affairs':'/current-affairs',
-  'syllabus':'/syllabus', 'exam-dates':'/exam-dates',
-}
-const PATH_PAGE = Object.fromEntries(Object.entries(PAGE_PATH).map(([k,v]) => [v,k]))
-const pathToPage = (p) => PATH_PAGE[p] || (p === '/' ? 'home' : null)
-const pageToPath = (p) => PAGE_PATH[p] || '/'
-// QA FIX #2: friendly names for protected destinations, shown on the auth screen so the
-// user knows why they were asked to sign in.
-const PROTECTED_LABELS = {
-  mocktest: 'Full Mock Tests', 'topic-practice': 'Topic-wise Practice',
-  dashboard: 'your Dashboard', examhome: 'Mock Tests',
-  results: 'your Results', performance: 'your Performance', prediction: 'Score Prediction',
-  planner: 'your Study Plan', studyplan: 'your Study Plan', subscriptions: 'Subscriptions',
-  profile: 'your Profile', settings: 'Settings', billing: 'Billing',
-  'how-prediction-works': 'Score Prediction',
-}
+// Every page the app can show. nav() sends anything else to the dashboard.
+const APP_PAGES = new Set(['auth', 'category-select', 'onboarding', 'dashboard', 'examhome', 'exam', 'result', 'papers', 'privacy', 'terms'])
+// Pages that can be opened without signing in.
+const PUBLIC_PAGES = new Set(['auth', 'category-select', 'privacy', 'terms'])
 const IDLE_TIMEOUT  = 15 * 60 * 1000
 const IDLE_WARNING  = 60 * 1000
 
@@ -110,16 +42,12 @@ const HARDCODED_SUPER_ADMINS = ['nagaraj2k06@gmail.com', 'arkaaserve@gmail.com',
 const isHardcodedSuperAdmin = (u) => HARDCODED_SUPER_ADMINS.includes((u?.email || '').trim().toLowerCase())
 
 export default function App() {
-  // In native APK: start at category-select on first launch, auth on subsequent launches
+  // Start at category-select on first launch, auth on later launches
   const [page,        setPage]        = useState(() => {
-    if (isNative) {
-      try { return localStorage.getItem('mt-cat-done') ? 'auth' : 'category-select' } catch {}
-      return 'auth'
-    }
-    return pathToPage(window.location.pathname) || 'home'
+    try { return localStorage.getItem('mt-cat-done') ? 'auth' : 'category-select' } catch {}
+    return 'auth'
   })
   useEffect(() => { pageRef.current = page }, [page])
-  useSEO(page)
   const [user,        setUser]        = useState(null)
   const [userRole,    setUserRole]    = useState('student')
   // Module access: exam domains a domain admin may manage (super admins: all). See src/access/.
@@ -136,9 +64,7 @@ export default function App() {
   const [startMode,   setStartMode]   = useState('mock')
   const [startExamId, setStartExamId] = useState('')
   const [planData,      setPlanData]      = useState(null)
-  const [paymentPlan,   setPaymentPlan]   = useState(null)
   const [dashTab,       setDashTab]       = useState('home')
-  const [studentScores, setStudentScores] = useState({})
   const [resumeState,   setResumeState]   = useState(null)
   // QA FIX #4: context for the auth screen: { mode: 'login'|'signup', plan, notice }
   // (which tab to open, the plan picked on the landing page, why the user was redirected).
@@ -162,12 +88,9 @@ export default function App() {
 
   const [idleWarning,       setIdleWarning]       = useState(false)
   const [showProfilePopup,  setShowProfilePopup]  = useState(false)
-  const [welcomeClosed,     setWelcomeClosed]     = useState(false)   // welcome guide finished this session
   const idleTimer    = useRef(null)
   const warningTimer = useRef(null)
   const notifInitDoneRef = useRef(false)   // prevent duplicate permission dialog
-  const skipPushRef    = useRef(false)
-  const historyMounted = useRef(false)
   const pendingNavRef    = useRef(null)
   const navClaimedRef   = useRef(false)  // first handler to navigate after login claims this
   const regionSavedRef  = useRef(false)  // prevent duplicate updateUser calls per session
@@ -301,14 +224,13 @@ export default function App() {
     setDashTab('home')
     navClaimedRef.current = false
     regionSavedRef.current = false
-    setPage(isNative ? 'auth' : 'home')
+    setPage('auth')
   }, [clearTimers])
 
   // Show profile completion popup once per INSTALL when the user logs in with an incomplete profile.
   // Uses localStorage (not sessionStorage) so the dismissal persists across cold starts on Android.
   useEffect(() => {
     if (!user) return
-    if (shouldShowWelcome(user, { isNative })) return   // the welcome guide (with phone) comes first — never two pop-ups
     try { if (localStorage.getItem('profilePopupDismissed_' + user.id)) return } catch {}
     const m = user.user_metadata || {}
     const fields = [m.full_name, m.phone || m.mobile, m.dob, m.gender, m.category, m.target_exam, m.level, m.state]
@@ -323,7 +245,7 @@ export default function App() {
   // notifInitDoneRef guards against double-firing when handleOnboardingDone
   // calls setUser() and re-triggers this effect in the same session.
   useEffect(() => {
-    if (!isNative || !user) return
+    if (!user) return
     if (!user?.user_metadata?.onboarding_complete) return
     if (notifInitDoneRef.current) return
     notifInitDoneRef.current = true
@@ -381,49 +303,22 @@ export default function App() {
   }, [user, resetIdleTimer, clearTimers])
 
   useEffect(() => {
-    const hash = window.location.hash
-    // ONLY a password-recovery link should open the reset page. A normal
-    // login/OAuth redirect also carries access_token in the hash — treating
-    // that as recovery wrongly forced the reset page (and re-fired on Back).
-    if (hash.includes('type=recovery')) {
-      setPage('reset-password')
-      setAuthChecked(true)
-      return
-    }
     supabase.auth.getSession().then(({ data }) => {
-      const onAuthPage = window.location.pathname === '/auth' || window.location.hash === '#/auth'
-      if (!onAuthPage && data.session?.user && data.session.user.email_confirmed_at) {
-        const u = data.session.user
-        setUser(u)
-        _saveExamRegion(u)
-        // If the user refreshed on a specific page (e.g. /admin, /dashboard), preserve it.
-        // Only call _navigateOnce when on 'home' (URL didn't match a route) or there's a pending nav.
-        if (pageRef.current === 'home' || _peekPendingNav()) {
-          _navigateOnce(u)
-        } else {
-          navClaimedRef.current = true  // prevent onAuthStateChange from also navigating
-        }
-      } else if (onAuthPage && data.session?.user?.email_confirmed_at) {
-        // Already logged in — redirect to Dashboard so they don't land on a blank auth page
+      // App start with a saved sign-in: the app always starts on 'auth' / 'category-select', so go through the
+      // normal post-login routing (category → onboarding → dashboard). _navigateOnce leaves real pages alone.
+      if (data.session?.user && data.session.user.email_confirmed_at) {
         const u = data.session.user
         setUser(u)
         _saveExamRegion(u)
         _navigateOnce(u)
       }
       setAuthChecked(true)
-      // Strip any leftover auth token from the URL so pressing Back can't
-      // re-trigger auth handling / show a stale page.
-      if (window.location.hash && (window.location.hash.includes('access_token') || window.location.hash.includes('error'))) {
-        try { window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search) } catch {}
-      }
     })
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       // On the auth page: auth events from background refreshes / stale sessions must never
       // auto-navigate. The auth page handles navigation explicitly via onAuth() callback.
-      // In native the WebView URL is always "/" — use pageRef to detect the auth screen.
-      const onAuthPage = isNative
-        ? pageRef.current === 'auth'
-        : window.location.pathname === '/auth'
+      // The WebView URL is always "/" — use pageRef to detect the auth screen.
+      const onAuthPage = pageRef.current === 'auth'
       if (onAuthPage) {
         if (!session) { setUser(null); navClaimedRef.current = false; regionSavedRef.current = false }
         // SIGNED_IN means the user just completed OAuth/exchange — let it through to navigate.
@@ -437,9 +332,7 @@ export default function App() {
       // only event we receive — skipping it would leave the user logged out.
       if (event === 'INITIAL_SESSION' && !session?.user?.email_confirmed_at) return
       if (session?.user) {
-        // Skip unconfirmed email/password signups on web only.
-        // Native app uses OAuth only (Google/Apple) — email is always confirmed, so skip this guard.
-        if (!isNative && !session.user.email_confirmed_at) return
+        // The app signs in with Google/Apple only — the email is always confirmed.
         setUser(session.user)
         _saveExamRegion(session.user)
         _navigateOnce(session.user)
@@ -515,81 +408,13 @@ export default function App() {
     return () => { cancelled = true }
   }, [user])
 
-  // Fetch per-topic performance for TopicPractice score display.
-  useEffect(() => {
-    if (!user?.id) return
-    let cancelled = false
-    topicStats(user.id)
-      .then(({ data }) => {
-        if (cancelled || !data) return
-        const scores = {}
-        data.forEach(row => {
-          scores[row.topic] = {
-            last:     Math.round(row.last_accuracy),
-            best:     row.total_questions > 0 ? Math.round(row.correct / row.total_questions * 100) : Math.round(row.last_accuracy),
-            sessions: row.attempts,
-          }
-        })
-        setStudentScores(scores)
-      })
-    return () => { cancelled = true }
-  }, [user?.id])
-
-  // After returning from Cashfree (?sub=cf&order_id=…), the payment server verifies the order and activates the plan.
-  useEffect(() => {
-    if (!user) return
-    if (!window.location.search.includes('sub=')) return
-    handleCheckoutReturn(user).then(res => {
-      if (res?.ok) {
-        setDashTab('subscriptions')
-        setPage('dashboard')
-        toast(`Payment successful! Your ${res.plan} plan is now active.`, 'success')
-      } else if (res?.cancelled) {
-        setDashTab('subscriptions')
-        setPage('dashboard')
-        toast('Payment cancelled — no charge was made. You can try again anytime.', 'info')
-      } else if (res?.pending) {
-        setDashTab('subscriptions')
-        setPage('dashboard')
-        toast('Payment received! Your plan is being activated — this can take a minute. Refresh if it doesn’t appear shortly.', 'info')
-      } else if (res?.error) {
-        toast(res.error, 'error')
-      }
-    })
-  }, [user])
-
-  // ── Browser Back/Forward support ─────────────────────────────────────
-  // The app is a single-URL state machine, so without this the browser Back
-  // button just leaves the site. We push a history entry on each page change
-  // and restore the page on popstate. Data-dependent screens (exam/result)
-  // fall back to a safe page so Back can never land on a blank/crashing view.
-  useEffect(() => {
-    const onPop = (e) => {
-      const target = e.state?.appPage || pathToPage(window.location.pathname)
-      skipPushRef.current = true
-      // Logged in: Back always returns to the Dashboard (never a blank/loading
-      // page or a stranded public/test screen). Super-admin goes to admin page.
-      if (user) { setPage('dashboard'); return }   // every signed-in account uses the student dashboard here
-      // Logged out: restore the previous page, else Home.
-      setPage(target || 'home')
-    }
-    window.addEventListener('popstate', onPop)
-    // seed state on the current entry so the first Back has somewhere to go.
-    // Skip during an OAuth callback — replaceState('/')  would strip ?code= (PKCE)
-    // or #access_token= (implicit) from the URL before Supabase's async lock
-    // callback runs parseParametersFromURL, breaking the exchange.
-    const isOAuthCallback = window.location.search.includes('code=') || window.location.hash.includes('access_token')
-    if (!isOAuthCallback) {
-      try { window.history.replaceState({ appPage: page }, '', pageToPath(page)) } catch {}
-    }
-    return () => window.removeEventListener('popstate', onPop)
-  }, [user, testData, resultData])  // eslint-disable-line react-hooks/exhaustive-deps
+  // (Payments: the app opens Cashfree in an in-app browser tab and verifies the order when the tab
+  //  closes — see payments.js — so there is no "?sub=" return URL to handle here.)
 
   // ── Android hardware back button (Capacitor) ──────────────────────────
   // Without this the Android back button either exits the app immediately or
   // does nothing. We intercept it and drive our own page stack.
   useEffect(() => {
-    if (!isNative) return
     const atRootHandler = () => CapApp.exitApp()
     window.addEventListener('mt:at-root', atRootHandler)
     const appStateHandler = CapApp.addListener('appStateChange', ({ isActive }) => {
@@ -623,14 +448,6 @@ export default function App() {
     }
   }, [user])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!historyMounted.current) { historyMounted.current = true; return }
-    if (skipPushRef.current) { skipPushRef.current = false; return }  // change came from Back
-    // Don't overwrite ?code= (PKCE) or #access_token (implicit) during OAuth callback
-    if (window.location.search.includes('code=') || window.location.hash.includes('access_token')) return
-    try { window.history.pushState({ appPage: page }, '', pageToPath(page)) } catch {}
-  }, [page])
-
   // ── Free-trial gating ───────────────────────────────────────────────
   // After 7 days, a non-subscribed user can browse but cannot take tests.
   const userPlan     = (user?.user_metadata?.plan || user?.user_metadata?.subscription || 'free').toLowerCase()
@@ -648,72 +465,37 @@ export default function App() {
 
   // QA FIX #4: `opts` (optional, only meaningful for target === 'auth'):
   //   { mode: 'login' | 'signup', plan: { days, label, sub } }
-  const nav = (target, examId, opts) => {
-    // In native mode, web-only marketing/landing pages should never render.
-    // Redirect silently to dashboard instead of showing website content.
-    const NATIVE_BLOCKED = new Set([...LANDING_TABS, 'courses', 'contact', 'blog', 'us-score-prediction'])
-    if (isNative && NATIVE_BLOCKED.has(target)) {
-      setDashTab('home'); setPage('dashboard'); return
-    }
+  const nav = (target, examId) => {
+    // Dashboard inner tabs reached from other screens
+    const DASH_TABS = { results:'performance', planner:'studyplan', studyplan:'studyplan',
+                        subscriptions:'subscriptions', profile:'profile', settings:'settings',
+                        explore:'explore', billing:'billing',
+                        performance:'performance', prediction:'prediction' }
 
-    // QA FIX #2: 'refund', 'disclaimer', 'cookies' added — they were missing, so the
-    // footer links were treated as protected pages and redirected to the login page.
-    const publicList = [...LANDING_TABS,'courses','contact','privacy','terms','refund','disclaimer','cookies','auth','practice','cutoffs','papers','exams','exams-banking','exams-insurance','exams-ssc','exams-railway','exams-engineering','exams-medical','blog','us-exams','us-score-prediction','current-affairs','examhome','syllabus','exam-dates']
+    if (target === 'auth') setAuthCtx({ mode: 'login' })
 
-    // QA FIX #4: remember which tab to open and the selected plan for the auth screen.
-    if (target === 'auth') {
-      const plan = opts?.plan || null
-      setAuthCtx({ mode: opts?.mode || (plan ? 'signup' : 'login'), plan })
-      try {
-        if (plan) sessionStorage.setItem('selectedStudyPlan', JSON.stringify(plan))
-        else sessionStorage.removeItem('selectedStudyPlan')
-      } catch {}
-    }
-
-    // When user clicks "Sign In" from us-exams, preserve that context so
-    // they return to the US Exams page (not the generic dashboard) after login.
-    if (target === 'auth' && !user && page === 'us-exams') {
-      _savePendingNav('us-exams', null, 'us')
-    }
-
-
-    if (!user && !publicList.includes(target)) {
-      const region = (page === 'us-exams' || (examId && examId.startsWith('sat_'))) ? 'us' : 'in'
-      _savePendingNav(target, examId, region)
-      // QA FIX #2: explain why the user is on the login page (was a silent redirect).
-      const label = PROTECTED_LABELS[target]
-      setAuthCtx({ mode: 'login', notice: `Please log in or sign up to access ${label || 'this page'}.` })
+    const known = APP_PAGES.has(target) || DASH_TABS[target] || target === 'mocktest'
+    if (!user && !PUBLIC_PAGES.has(target)) {
+      if (known && target !== 'dashboard') _savePendingNav(target, examId, 'in')
       window.scrollTo({ top: 0, behavior: 'instant' })
       setPage('auth')
       return
     }
     if (target === 'mocktest' && !guardTrial()) return
 
-    // Dashboard inner tabs reached from other pages (e.g. Practice sidebar)
-    const DASH_TABS = { results:'performance', planner:'studyplan', studyplan:'studyplan',
-                        subscriptions:'subscriptions', profile:'profile', settings:'settings',
-                        explore:'explore', billing:'billing',
-                        performance:'performance', prediction:'prediction' }
-
     if (DASH_TABS[target]) {
       setDashTab(DASH_TABS[target]); setPage('dashboard'); window.scrollTo(0, 0); return
     }
-    if (target === 'dashboard') { setDashTab('home') }
-
     if (target === 'mocktest') {
-      if (user) {
-        setStartMode('mock')
-        setStartExamId(examId || '')
-        setPage('examhome')
-      } else {
-        setPage('auth')
-      }
+      setStartMode('mock')
+      setStartExamId(examId || '')
+      setPage('examhome')
       window.scrollTo(0, 0)
       return
     }
-    // QA FIX #4: 'instant' — the global `scroll-behavior: smooth` otherwise animates this
-    // scroll, and it gets cut short when the shorter page mounts, leaving the
-    // new page (e.g. the auth screen) partially scrolled down.
+    // Anything that is not an app screen (e.g. 'home', or a website page) → the dashboard.
+    if (!APP_PAGES.has(target) || target === 'dashboard') { setDashTab('home'); setPage('dashboard'); window.scrollTo(0, 0); return }
+    // 'instant' — the global `scroll-behavior: smooth` would otherwise animate this scroll.
     window.scrollTo({ top: 0, behavior: 'instant' })
     setPage(target)
   }
@@ -833,8 +615,6 @@ export default function App() {
   const userName = user?.user_metadata?.full_name
     || user?.email?.split('@')[0] || 'Student'
 
-  const isPublic = PUBLIC_PAGES.includes(page)
-
   if (!authChecked || routingAfterLogin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
@@ -892,10 +672,6 @@ export default function App() {
       )}
 
 
-      {!isNative && isPublic && page !== 'auth' && page !== 'us-exams' && !page.startsWith('exams') && page !== 'cutoffs' && page !== 'papers' && (
-        <Navbar currentPage={page} onNav={nav} user={user} onLogout={handleLogout} userRole={userRole} darkMode={darkMode} onToggleDark={toggleDark} />
-      )}
-
       <main className="flex-1">
         <Suspense fallback={
           <div className="flex items-center justify-center py-32">
@@ -903,32 +679,12 @@ export default function App() {
               style={{ borderColor:'#fed7c2', borderTopColor:'#F06535' }}/>
           </div>
         }>
-        {LANDING_TABS.includes(page) && <LandingPage key={page} onNav={nav} initialTab={page} />}
-        {page === 'courses'        && <CoursesPage        onNav={nav} />}
-        {page === 'contact'        && <ContactPage />}
         {page === 'privacy'        && <PrivacyPage />}
         {page === 'terms'          && <TermsPage />}
-        {page === 'refund'         && <RefundPage />}
-        {page === 'disclaimer'     && <DisclaimerPage />}
-        {page === 'cookies'        && <CookiesPage />}
-        {page === 'cutoffs'        && <CutoffsPage onNav={nav} user={user} onLogout={handleLogout} />}
         {page === 'papers'         && <PreviousPapersPage onNav={nav} user={user} onLogout={handleLogout} isNative={isNative} />}
-        {page === 'exams'              && <ExamsPage onNav={nav} isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-banking'     && <ExamsPage onNav={nav} category="banking"     isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-insurance'   && <ExamsPage onNav={nav} category="insurance"   isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-ssc'         && <ExamsPage onNav={nav} category="ssc"         isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-railway'     && <ExamsPage onNav={nav} category="railway"     isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-engineering' && <ExamsPage onNav={nav} category="engineering" isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'exams-medical'     && <ExamsPage onNav={nav} category="medical"     isAdmin={userRole === 'super_admin'} user={user} onLogout={handleLogout} />}
-        {page === 'blog'              && <BlogPage onNav={nav} />}
-        {page === 'us-exams'          && <USExamsPage onNav={nav} user={user} onLogout={handleLogout} />}
-        {page === 'current-affairs'   && <CurrentAffairsPage onNav={nav} />}
-        {page === 'syllabus'          && <SyllabusPage onNav={nav} />}
-        {page === 'exam-dates'        && <ExamDatesPage onNav={nav} />}
-        {/* QA FIX #4: pass the tab, selected plan and redirect message to the auth screen. */}
-        {page === 'auth' && !user  && <AuthScreen onAuth={handleAuth} onBack={() => setPage('home')} onNav={nav}
+        {page === 'auth' && !user  && <AuthScreen onAuth={handleAuth} onNav={nav}
                                         initialMode={authCtx.mode} selectedPlan={authCtx.plan} notice={authCtx.notice} />}
-        {page === 'onboarding' && isNative && user && (
+        {page === 'onboarding' && user && (
           <OnboardingWizard
             user={user}
             onDone={handleOnboardingDone}
@@ -937,7 +693,7 @@ export default function App() {
         )}
         {/* isChanging only when the account already has categories: a first-time signed-in user gets the
             first-time wording ("Continue →"), changing from Profile gets "Save Changes". */}
-        {page === 'category-select' && isNative && (
+        {page === 'category-select' && (
           <div style={{position:'fixed',inset:0,zIndex:9999,overflowY:'auto',WebkitOverflowScrolling:'touch'}}>
             <CategorySelectionPage
               initialCategories={user?.user_metadata?.selected_categories || []}
@@ -945,13 +701,6 @@ export default function App() {
               onContinue={user ? handleCategorySelectChange : handleCategorySelectFirst}
             />
           </div>
-        )}
-        {page === 'reset-password' && <ResetPasswordPage onBack={() => setPage('auth')} />}
-        {page === 'payment'        && (
-          <PaymentComingSoon
-            plan={paymentPlan || 'intermediate'}
-            onBack={() => setPage('dashboard')}
-          />
         )}
         {page === 'dashboard' && (
           <Dashboard
@@ -978,33 +727,6 @@ export default function App() {
             onToggleDark={toggleDark}
           />
         )}
-        {page === 'practice'       && (
-          <PracticePage
-            user={user}
-            isAdmin={userRole === 'super_admin'}
-            onStartTest={(mode, examId) => {
-              if (!guardTrial()) return
-              setStartMode(mode || 'mock')
-              setStartExamId(examId || '')
-              setPage('examhome')
-            }}
-            onLogout={handleLogout}
-            onNav={nav}
-          />
-        )}
-        {page === 'topic-practice' && (
-          <TopicPractice
-            onBack={() => setPage('dashboard')}
-            onStartTest={(mode, engineKey, options) => {
-              if (!guardTrial()) return
-              setStartMode('topic')
-              setStartExamId(engineKey || '')
-              setPage('examhome')
-            }}
-            studentScores={studentScores}
-            isNative={isNative}
-          />
-        )}
         {page === 'examhome'       && (
           <HomeScreen
             studentName={userName}
@@ -1027,65 +749,21 @@ export default function App() {
             resumeState={resumeState}
           />
         )}
-        {page === 'result'         && (() => {
-          // Route based on the exam type in the result, not the user's region setting.
-          // This ensures any user can see the correct result screen for any exam they take.
-          const isUSExamResult = resultData?.exam?.startsWith('sat') || resultData?.exam?.startsWith('act')
-          return isUSExamResult
-            ? <USResultScreen
-                result={resultData}
-                studentName={userName}
-                onRetry={() => setPage('examhome')}
-                onHome={() => setPage('us-exams')}
-                onStartTest={startTest}
-                user={user}
-              />
-            : <ResultScreen
-                result={resultData}
-                studentName={userName}
-                onRetry={() => setPage('examhome')}
-                onHome={user?.user_metadata?.exam_region === 'us' ? () => setPage('us-exams') : () => setPage(resultFromPage || 'dashboard')}
-                onViewHistory={() => { setResultData(null); setDashTab('performance'); setPage('dashboard') }}
-                onStartTest={startTest}
-                user={user}
-              />
-        })()}
-        {page === 'admin'          && authChecked && (!user || roleLoaded) && (isAdminRole
-          ? <AdminPage onBack={() => setPage('dashboard')} onLogout={handleLogout}
-              access={{ role: userRole, domains: adminDomains, email: user?.email }} />
-          : (() => {
-              // Not logged in → save 'admin' as pending nav so post-login routing lands here
-              // Logged-in non-admin → redirect to dashboard
-              nav(!user ? 'admin' : 'dashboard'); return null
-            })()
+        {page === 'result'         && (
+          <ResultScreen
+            result={resultData}
+            studentName={userName}
+            onRetry={() => setPage('examhome')}
+            onHome={() => setPage(resultFromPage || 'dashboard')}
+            onViewHistory={() => { setResultData(null); setDashTab('performance'); setPage('dashboard') }}
+            onStartTest={startTest}
+            user={user}
+          />
         )}
-		{page === 'how-prediction-works' && <PredictionExplainer user={user} onNav={nav} />}
-        {page === 'us-score-prediction' && <USPredictionExplainer />}
-        {/* QA FIX #2: 'refund', 'disclaimer', 'cookies', 'syllabus', 'exam-dates' added so the
-            404 page no longer renders underneath those pages. */}
-        {![
-          ...LANDING_TABS,
-          'courses','contact','privacy','terms','refund','disclaimer','cookies','cutoffs','papers',
-          'exams','exams-banking','exams-insurance','exams-ssc','exams-railway','exams-engineering','exams-medical',
-          'blog',
-          'auth','onboarding','reset-password','payment','dashboard','practice','topic-practice','examhome','exam',
-          'result','admin','how-prediction-works','us-exams','us-score-prediction','current-affairs',
-          'syllabus','exam-dates','refund','disclaimer','cookies','category-select',
-        ].includes(page) && <NotFoundPage onNav={nav} />}
         </Suspense>
       </main>
 
-      {!isNative && isPublic && page !== 'auth' && page !== 'dashboard' && !page.startsWith('exams') && page !== 'cutoffs' && page !== 'papers' && <Footer onNav={nav} />}
-      {!isNative && <CookieConsent />}
       <ToastHost />
-      {!isNative && <InstallPrompt />}
-
-      {/* ── First-time welcome guide (new web accounts): how to use MockTest + required mobile number ── */}
-      {user && page === 'dashboard' && !welcomeClosed && shouldShowWelcome(user, { isNative }) && (
-        <Suspense fallback={null}>
-          <WelcomeGuide user={user} onDone={(u) => { setWelcomeClosed(true); if (u) setUser(u) }} />
-        </Suspense>
-      )}
 
       {/* ── Profile completion popup — only on dashboard, never over onboarding/auth ── */}
       {showProfilePopup && user && page === 'dashboard' && (
@@ -1106,43 +784,6 @@ export default function App() {
         />
       )}
 
-      {/* ── Floating WhatsApp button — web only, landing/public pages only ── */}
-      {!user && !isNative && <>
-
-      <style>{`
-        .wa-float-text{display:inline}
-        @media(max-width:640px){
-          .wa-float{padding:13px!important;border-radius:50%!important}
-          .wa-float-text{display:none!important}
-        }
-        @media(prefers-reduced-motion:reduce){
-          .wa-float{transition:none!important}
-        }
-      `}</style>
-      <a
-        href="https://wa.me/919490284208"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="wa-float"
-        style={{
-          position:'fixed', bottom:'max(24px, calc(env(safe-area-inset-bottom, 0px) + 16px))', right:24, zIndex:9999,
-          display:'flex', alignItems:'center', gap:10,
-          background:'#25D366', color:'#fff',
-          borderRadius:999, padding:'12px 20px 12px 14px',
-          boxShadow:'0 4px 20px rgba(37,211,102,.45)',
-          textDecoration:'none', fontFamily:"'Poppins','Inter',sans-serif",
-          fontSize:15, fontWeight:700, letterSpacing:'.01em',
-          transition:'transform .2s, box-shadow .2s',
-        }}
-        onMouseOver={e => { e.currentTarget.style.transform='scale(1.05)'; e.currentTarget.style.boxShadow='0 6px 28px rgba(37,211,102,.55)' }}
-        onMouseOut={e => { e.currentTarget.style.transform='scale(1)'; e.currentTarget.style.boxShadow='0 4px 20px rgba(37,211,102,.45)' }}
-      >
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="#fff">
-          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-        </svg>
-        <span className="wa-float-text">WhatsApp</span>
-      </a>
-      </>}
     </div>
   )
 }

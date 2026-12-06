@@ -6,7 +6,7 @@ import { App as CapApp } from '@capacitor/app'
 import { toast } from '../toast.js'
 import { parseAppAuthLink } from '../auth/appAuthLink.js'
 
-const isNative = import.meta.env.VITE_IS_NATIVE === 'true'
+const isNative = true /* app build */
 
 // HTTPS relay: Chrome Custom Tab does NOT reliably forward HTTP 302 redirects to
 // custom schemes as Android intents — it silently closes instead. HTTPS loads fine.

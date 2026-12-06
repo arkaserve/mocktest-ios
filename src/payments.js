@@ -11,7 +11,7 @@ import { supabase, SERVER_MODE } from './supabase.js'
 import { setServerUser } from './auth/serverAuth.js'
 
 export const PAYMENT_PROVIDER = 'cashfree'
-const IS_NATIVE = import.meta.env.VITE_IS_NATIVE === 'true'
+const IS_NATIVE = true /* app build */
 // Cashfree runs on its own server (arkaserve/cashfree-payments); falls back to the main Node server address.
 const PAY_API = (import.meta.env.VITE_PAYMENTS_API_URL || import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')
 const CASHFREE_SDK = 'https://sdk.cashfree.com/js/v3/cashfree.js'

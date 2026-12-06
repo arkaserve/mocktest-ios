@@ -50,8 +50,11 @@ function getFriendlyMessage(error) {
 }
 
 // ── Axios instance ────────────────────────────────────────────────────
+// The app never calls Python directly: every question/test call goes through the Node users server,
+// which forwards an allow-listed set of routes to Python (mocktest-node-users: /api/python).
+export const PYTHON_VIA_NODE = `${(import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')}/api/python`
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '',
+  baseURL: PYTHON_VIA_NODE,
   timeout: 60000,
   headers: { 'Content-Type': 'application/json' }
 })
