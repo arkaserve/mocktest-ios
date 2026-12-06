@@ -130,6 +130,8 @@ export default function App() {
   const [resultData,  setResultData]  = useState(null)
   const [resultFromPage, setResultFromPage] = useState('dashboard')
   const [authChecked, setAuthChecked] = useState(false)
+  // True while the post-login page is being decided — show the loader, not the previous page.
+  const [routingAfterLogin, setRoutingAfterLogin] = useState(false)
   const [roleLoaded,  setRoleLoaded]  = useState(false)
   const [startMode,   setStartMode]   = useState('mock')
   const [startExamId, setStartExamId] = useState('')
@@ -277,7 +279,9 @@ export default function App() {
       } else if (isNative && !u?.user_metadata?.onboarding_complete) {
         setPage('onboarding')
       } else {
-        setDashTab('home'); setPage(await resolvePostAuthPage(u))
+        setRoutingAfterLogin(true)
+        try { const dest = await resolvePostAuthPage(u); setDashTab('home'); setPage(dest) }
+        finally { setRoutingAfterLogin(false) }
       }
     }
   }
@@ -448,17 +452,9 @@ export default function App() {
     return () => listener.subscription.unsubscribe()
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const resolvePostAuthPage = async (u) => {
-    // Module access server (when configured): super admins AND domain admins land on the admin panel.
-    const access = await fetchMyAccess()
-    if (access) return ['admin', 'super_admin'].includes(access.role) ? 'admin' : 'dashboard'
-    if (isHardcodedSuperAdmin(u)) return 'admin'   // UI (TEMP): hard-coded super admins go to the admin panel
-    try {
-      const { data } = await roleFromTable(u.id)
-      if (data?.role === 'super_admin') return 'admin'
-    } catch {}
-    return 'dashboard'
-  }
+  // This site is the student site only: every account (students, authors, super admins) lands on the student
+  // dashboard. Admin work happens in the separate Author (mocktest-author) and Super admin (mocktest-superadmin) apps.
+  const resolvePostAuthPage = async () => 'dashboard'
 
   // Failsafe for Google OAuth redirect: after OAuth the page lands at http://localhost:3000/
   // (page='home'). If the async Supabase handlers haven't fired _navigateOnce yet,
@@ -573,7 +569,7 @@ export default function App() {
       skipPushRef.current = true
       // Logged in: Back always returns to the Dashboard (never a blank/loading
       // page or a stranded public/test screen). Super-admin goes to admin page.
-      if (user) { setPage(isAdminRole ? 'admin' : 'dashboard'); return }   // super admins + domain admins
+      if (user) { setPage('dashboard'); return }   // every signed-in account uses the student dashboard here
       // Logged out: restore the previous page, else Home.
       setPage(target || 'home')
     }
@@ -698,10 +694,6 @@ export default function App() {
                         subscriptions:'subscriptions', profile:'profile', settings:'settings',
                         explore:'explore', billing:'billing',
                         performance:'performance', prediction:'prediction' }
-    // Super-admin never lands on the student dashboard
-    if (isAdminRole && (target === 'dashboard' || DASH_TABS[target])) {   // admins live in the admin panel
-      setPage('admin'); window.scrollTo(0, 0); return
-    }
 
     if (DASH_TABS[target]) {
       setDashTab(DASH_TABS[target]); setPage('dashboard'); window.scrollTo(0, 0); return
@@ -843,7 +835,7 @@ export default function App() {
 
   const isPublic = PUBLIC_PAGES.includes(page)
 
-  if (!authChecked) {
+  if (!authChecked || routingAfterLogin) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
@@ -961,7 +953,7 @@ export default function App() {
             onBack={() => setPage('dashboard')}
           />
         )}
-        {page === 'dashboard' && !isAdminRole && (
+        {page === 'dashboard' && (
           <Dashboard
             user={user}
             isAdmin={false}
