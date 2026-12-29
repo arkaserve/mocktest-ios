@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useRef, useCallback } from 'react'
 import { submitTest } from '../api.js'
 import QuestionContent from '../components/QuestionContent'
-const isNative = import.meta.env.VITE_IS_NATIVE === 'true'
+const isNative = true /* app build */
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
          XAxis, YAxis, CartesianGrid, Tooltip, Legend,
          ResponsiveContainer } from 'recharts'

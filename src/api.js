@@ -9,6 +9,7 @@
  *  5. Logs errors in dev mode
  */
 import axios from 'axios'
+import { supabase } from './supabase.js'
 
 // ── Friendly error messages ───────────────────────────────────────────
 const ERROR_MESSAGES = {
@@ -49,15 +50,38 @@ function getFriendlyMessage(error) {
 }
 
 // ── Axios instance ────────────────────────────────────────────────────
+// The app never calls Python directly: every question/test call goes through the Node users server,
+// which forwards an allow-listed set of routes to Python (mocktest-node-users: /api/python).
+export const PYTHON_VIA_NODE = `${(import.meta.env.VITE_ACCESS_API_URL || '').replace(/\/+$/, '')}/api/python`
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '',
+  baseURL: PYTHON_VIA_NODE,
   timeout: 60000,
   headers: { 'Content-Type': 'application/json' }
 })
 
-// ── Request interceptor — add auth header if needed ───────────────────
+// ── Request interceptor — sign-in token for the Python API ────────────
+// The live Python API (arkaserve/mocktest-engine main) requires the student's Supabase access token on every
+// route except health / exams / question count / blueprint / visitor. It also ties tests to their owner by
+// student_id, so the generate routes send the signed-in user's own id (it must match the token, or Python
+// refuses with 403). Works in both sign-in modes (Node server or Supabase directly).
+const GENERATE_ROUTES = new Set(['/tests/generate', '/tests/topic', '/tests/mini', '/tests/concept-mini'])
 api.interceptors.request.use(
-  config => config,
+  async config => {
+    try {
+      const { data } = await supabase.auth.getSession()
+      const session = data?.session
+      if (session?.access_token) {
+        config.headers = config.headers || {}
+        config.headers.Authorization = `Bearer ${session.access_token}`
+        const path = String(config.url || '').split('?')[0]
+        const uid = session.user?.id
+        if (uid && config.method === 'post' && GENERATE_ROUTES.has(path) && config.data && typeof config.data === 'object' && !config.data.student_id) {
+          config.data = { ...config.data, student_id: uid }
+        }
+      }
+    } catch { /* not signed in — public routes still work */ }
+    return config
+  },
   error => Promise.reject(error)
 )
 
@@ -147,16 +171,7 @@ export const getQuestionCount = () =>
 export const checkHealth = () =>
   api.get('/').then(r => r.data)
 
-// ── Payments (Stripe Checkout) ────────────────────────────────────────
-export const createCheckout = (userId, plan) =>
-  api.post('/payments/create-checkout', { user_id: userId, plan }).then(r => r.data)
-
-export const confirmCheckout = (userId, plan, sessionId) =>
-  api.post('/payments/confirm', { user_id: userId, plan, session_id: sessionId }).then(r => r.data)
-
-// Self-heal: activates any of the user's paid-but-pending subscriptions.
-export const syncSubscriptions = (userId) =>
-  api.post('/payments/sync', { user_id: userId }).then(r => r.data)
+// (Stripe checkout helpers removed — payments are Cashfree-only via arkaserve/cashfree-payments, see payments.js.)
 
 // ── Exam blueprint (pattern + topic-wise weightage) ───────────────────
 export const getExamBlueprint = (examId) =>

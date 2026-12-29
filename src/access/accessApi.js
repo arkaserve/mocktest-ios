@@ -1,6 +1,6 @@
 /* ══════════════════════════════════════════════════════════════════════════
    Client for the admin access server (repo: server-for-admin-panel-).
-   Enabled only when VITE_ACCESS_API_URL is set (e.g. http://localhost:4000 in a local
+   Enabled only when VITE_ACCESS_API_URL is set (e.g. http://localhost:4004 in a local
    .env.development). When it's NOT set, the app behaves exactly as before:
    roles come from Supabase `user_access`, and the admin panel calls the existing API directly.
    ══════════════════════════════════════════════════════════════════════════ */

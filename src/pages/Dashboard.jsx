@@ -6,7 +6,7 @@ import { recentResults, loadStudyPlan, saveStudyPlanJson, replaceStudyPlan, upse
 import { startCheckout } from '../payments.js'
 import { toast } from '../toast.js'
 import { getExamBlueprint } from '../api.js'
-import { EXAMS as CUTOFF_EXAMS } from './CutoffsPage.jsx'
+import { EXAMS as CUTOFF_EXAMS } from '../data/exams.js'
 import PerformancePage from './PerformancePage.jsx'
 import PredictionPage from './PredictionPage.jsx'
 const DashHelpTab          = lazy(() => import('./DashHelpTab.jsx'))
@@ -294,7 +294,7 @@ const SIDEBAR_NAV = [
 ]
 
 // Build-time flag set when building for APK (VITE_IS_NATIVE=true npm run build)
-const isNative = import.meta.env.VITE_IS_NATIVE === 'true'
+const isNative = true /* app build */
 
 const TOPIC_GROUPS = [
   { section:'Quantitative Aptitude', color:'#1d4ed8', topics:['Simplification','Number Series','Quadratic Equations','Data Interpretation','Percentage','Profit & Loss','Time & Work','Time & Distance','Mensuration'] },
@@ -1360,7 +1360,7 @@ export default function Dashboard({ user, isAdmin = false, planData, onStartTest
     const planId = (planName || '').toLowerCase()
     setPayingPlan(planId)
     try {
-      // Cashfree (website) or Stripe fallback: redirects. Cashfree in the app: returns after the payment tab closes.
+      // Cashfree only. Website: redirects to Cashfree. App: returns after the payment tab closes.
       const res = await startCheckout({ user, plan: planId })
       if (res) {
         if (res.ok) toast(`Payment successful! Your ${res.plan} plan is now active.`, 'success')
